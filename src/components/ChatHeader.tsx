@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Beer, Check, ChevronDown, Globe, Menu, RefreshCw, Sparkles } from "lucide-react";
 import type { ClientLeague } from "@/lib/serialize";
 import { REASONING_EFFORTS, type ReasoningEffort } from "@/lib/ai/reasoning";
-import { CHAT_MODELS, isChatModel, isOpenAIModel, type ChatModel } from "@/lib/ai/models";
+import { CHAT_MODELS, isOpenAIModel, resolveChatModel, type ChatModel } from "@/lib/ai/models";
 
 interface ChatHeaderProps {
   model: ChatModel;
@@ -171,7 +171,10 @@ export function ChatHeader(props: ChatHeaderProps) {
           aria-label="AI model"
           value={props.model}
           disabled={isStreaming}
-          onChange={(event) => { if (isChatModel(event.target.value)) props.onModelChange(event.target.value); }}
+          onChange={(event) => {
+            const model = resolveChatModel(event.target.value);
+            if (model) props.onModelChange(model);
+          }}
           className="focus-ring min-w-0 rounded-lg border border-line bg-panel px-2 py-1.5 text-[0.75rem] font-medium text-ink disabled:opacity-50"
         >
           {CHAT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}

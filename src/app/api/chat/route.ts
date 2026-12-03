@@ -3,7 +3,7 @@ import { buildSystemPrompt, type ChatMessage } from "@/lib/ai/prompt";
 import { executeTool, TOOL_DEFS } from "@/lib/ai/tools";
 import { sanitizeHistory } from "@/lib/chat-history";
 import { reasoningEffortFor } from "@/lib/ai/reasoning";
-import { DEFAULT_MODEL, isChatModel, supportsImageInput } from "@/lib/ai/models";
+import { DEFAULT_MODEL, resolveChatModel, supportsImageInput } from "@/lib/ai/models";
 import { imageBytes, MAX_IMAGE_BYTES, parseImages } from "@/lib/images";
 
 export const dynamic = "force-dynamic";
@@ -35,13 +35,13 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as ChatRequestBody;
   const userMessage = typeof body.message === "string" ? body.message.trim() : "";
   const webSearch = body.webSearch !== false;
-  const model = body.model === undefined ? DEFAULT_MODEL : body.model;
-  if (!isChatModel(model)) return Response.json({ error: "Unsupported chat model." }, { status: 400 });
+  const model = body.model === undefined ? DEFAULT_MODEL : resolveChatModel(body.model);
+  if (!model) return Response.json({ error: "Unsupported chat model." }, { status: 400 });
   const effort = reasoningEffortFor(model, body.reasoningEffort);
   let images;
   try { images = parseImages(body.images); }
   catch (error) { return Response.json({ error: error instanceof Error ? error.message : "Invalid images." }, { status: 400 }); }
-  if (images.length && !supportsImageInput(model)) return Response.json({ error: "Select GPT-6.1 Terra, GPT-6.1 Sol or MiMo to analyze attached images." }, { status: 400 });
+  if (images.length && !supportsImageInput(model)) return Response.json({ error: "Select GPT-6.2 Sol, GPT-6.1 Terra or MiMo to analyze attached images." }, { status: 400 });
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({

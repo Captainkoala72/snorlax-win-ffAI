@@ -1,5 +1,5 @@
 import type { SessionSummary, UiMessage } from "./chat-ui";
-import { LEGACY_MODEL, isChatModel, type ChatModel } from "./ai/models";
+import { LEGACY_MODEL, resolveChatModel, type ChatModel } from "./ai/models";
 import { parseImages } from "./images";
 import { reasoningEffortFor, type ReasoningEffort } from "./ai/reasoning";
 
@@ -25,11 +25,18 @@ export function readChats(storage: Pick<Storage, "getItem">, key: string): Local
       ["user", "assistant"].includes(m.role) && typeof m.content === "string" &&
       (m.toolCalls === undefined || (Array.isArray(m.toolCalls) && m.toolCalls.every((t) =>
         t && typeof t.id === "string" && typeof t.name === "string" && ["running", "ok", "error"].includes(t.status)))));
-  }).map((chat) => ({ ...chat, model: isChatModel(chat.model) ? chat.model : LEGACY_MODEL,
-    reasoningEffort: reasoningEffortFor(isChatModel(chat.model) ? chat.model : LEGACY_MODEL, chat.reasoningEffort), messages: chat.messages.map((m) => ({
-    ...m, ...(m.images ? { images: safeImages(m.images) } : {}), streaming: false,
-    error: m.error || Boolean(m.streaming),
-  })) })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }).map((chat) => {
+    const model = resolveChatModel(chat.model) ?? LEGACY_MODEL;
+    return {
+      ...chat,
+      model,
+      reasoningEffort: reasoningEffortFor(model, chat.reasoningEffort),
+      messages: chat.messages.map((m) => ({
+        ...m, ...(m.images ? { images: safeImages(m.images) } : {}), streaming: false,
+        error: m.error || Boolean(m.streaming),
+      })),
+    };
+  }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 function safeImages(value: unknown) {
