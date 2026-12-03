@@ -36,11 +36,12 @@ test('storage corruption and quota errors are surfaced; malformed records are sk
   assert.deepEqual(readChats({ getItem: () => '[{"id":"bad"}]' }, 'key'), []);
 });
 
-test('model selection survives reload and older chats default to GLM', () => {
+test('model selection survives reload, older Sol chats upgrade, and model-less chats use GLM', () => {
   const load = model => readChats({ getItem: () => JSON.stringify([{ ...chat, model }]) }, 'key')[0];
   assert.equal(load('claude-haiku-5-5').model, 'claude-haiku-5-5');
   assert.equal(load('mimo-v2.6-pro').model, 'mimo-v2.6-pro');
-  assert.equal(load('gpt-6.1-sol').model, 'gpt-6.1-sol');
+  assert.equal(load('gpt-6.2-sol').model, 'gpt-6.2-sol');
+  assert.equal(load('gpt-6.1-sol').model, 'gpt-6.2-sol');
   assert.equal(load('gpt-6.1-terra').model, 'gpt-6.1-terra');
   assert.equal(load(undefined).model, 'glm-5.3-flash');
   assert.equal(load('untrusted-model').model, 'glm-5.3-flash');
@@ -87,7 +88,8 @@ test('chat endpoint routes selected model and rejects unknown models', async () 
   const prompt = require('../src/lib/ai/prompt.ts');
   prompt.buildSystemPrompt = async () => 'Trusted prompt';
   const { POST } = require('../src/app/api/chat/route.ts');
-  for (const model of ['gpt-6.1-terra', 'gpt-6.1-sol', 'mimo-v2.6-pro', 'glm-5.3-flash', 'claude-haiku-5-5']) {
+  for (const requestedModel of ['gpt-6.2-sol', 'gpt-6.1-terra', 'mimo-v2.6-pro', 'glm-5.3-flash', 'claude-haiku-5-5', 'gpt-6.1-sol']) {
+    const model = requestedModel === 'gpt-6.1-sol' ? 'gpt-6.2-sol' : requestedModel;
     ai.runChat = async options => {
       assert.equal(options.model, model);
       assert.equal(options.effort, model.startsWith('gpt-') ? 'high' : 'max');
@@ -95,7 +97,7 @@ test('chat endpoint routes selected model and rejects unknown models', async () 
       options.callbacks.onDelta('Answer');
       return 'Answer';
     };
-    const response = await POST(new Request('http://localhost/api/chat', { method: 'POST', body: JSON.stringify({ model, message: 'Hi' }) }));
+    const response = await POST(new Request('http://localhost/api/chat', { method: 'POST', body: JSON.stringify({ model: requestedModel, message: 'Hi' }) }));
     const text = await response.text();
     assert.match(text, new RegExp(model));
     assert.match(text, /event: done/);
@@ -104,12 +106,12 @@ test('chat endpoint routes selected model and rejects unknown models', async () 
   assert.equal(response.status, 400);
 });
 
-test('chat defaults to Terra and allows image-only messages; GLM rejects attachments', async () => {
+test('chat defaults to Sol and allows image-only messages; GLM rejects attachments', async () => {
   const ai = require('../src/lib/ai/client.ts');
   const { POST } = require('../src/app/api/chat/route.ts');
   const image = { name: 'test.png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jBb0AAAAASUVORK5CYII=' };
   ai.runChat = async options => {
-    assert.equal(options.model, 'gpt-6.1-terra');
+    assert.equal(options.model, 'gpt-6.2-sol');
     assert.deepEqual(options.messages.at(-1).images, [image]);
     assert.equal(options.messages.at(-1).content, 'Analyze the attached image.');
     options.callbacks.onDelta('Image analysis');
@@ -118,7 +120,7 @@ test('chat defaults to Terra and allows image-only messages; GLM rejects attachm
   const request = body => new Request('http://localhost/api/chat', { method: 'POST', body: JSON.stringify(body) });
   const response = await POST(request({ images: [image] }));
   const text = await response.text();
-  assert.match(text, /gpt-6.1-terra/);
+  assert.match(text, /gpt-6\.2-sol/);
   assert.match(text, /"effort":"high"/);
   assert.match(text, /event: done/);
   assert.equal((await POST(request({ model: 'glm-5.3-flash', message: 'Analyze', images: [image] }))).status, 400);
@@ -127,16 +129,16 @@ test('chat defaults to Terra and allows image-only messages; GLM rejects attachm
 
 test('saved OpenAI effort survives reload; invalid efforts and older chats use compatible defaults', () => {
   const load = (model, reasoningEffort) => readChats({ getItem: () => JSON.stringify([{ ...chat, model, reasoningEffort }]) }, 'key')[0];
-  for (const model of ['gpt-6.1-sol', 'gpt-6.1-terra']) for (const effort of ['high', 'xhigh', 'max']) assert.equal(load(model, effort).reasoningEffort, effort);
+  for (const model of ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6.1-sol']) for (const effort of ['high', 'xhigh', 'max']) assert.equal(load(model, effort).reasoningEffort, effort);
   assert.equal(load('gpt-6.1-terra', 'disabled').reasoningEffort, 'high');
-  assert.equal(load('gpt-6.1-sol', undefined).reasoningEffort, 'high');
+  assert.equal(load('gpt-6.2-sol', undefined).reasoningEffort, 'high');
   assert.equal(load('claude-haiku-5-5', 'high').reasoningEffort, 'max');
 });
 
 test('chat endpoint preserves selected OpenAI effort and forwards citation replacement events', async () => {
   const ai = require('../src/lib/ai/client.ts');
   const { POST } = require('../src/app/api/chat/route.ts');
-  for (const model of ['gpt-6.1-sol', 'gpt-6.1-terra']) for (const reasoningEffort of ['high', 'xhigh', 'max']) {
+  for (const model of ['gpt-6.2-sol', 'gpt-6.1-terra']) for (const reasoningEffort of ['high', 'xhigh', 'max']) {
     ai.runChat = async options => {
       assert.equal(options.effort, reasoningEffort);
       assert.equal(options.webSearch, false);

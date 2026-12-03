@@ -13,7 +13,7 @@ const { CHAT_MODELS, DEFAULT_MODEL, supportsImageInput } = require('../src/lib/a
 const { REASONING_EFFORTS, reasoningEffortFor } = require('../src/lib/ai/reasoning.ts');
 const image = { name: 'test.png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jBb0AAAAASUVORK5CYII=' };
 const options = {
-  model: 'gpt-6.1-terra', effort: 'high', webSearch: true,
+  model: 'gpt-6.2-sol', effort: 'high', webSearch: true,
   messages: [{ role: 'system', content: 'Trusted prompt' }, { role: 'assistant', content: 'Earlier answer' }, { role: 'user', content: 'Analyze roster', images: [image] }],
   tools: [
     { type: 'function', function: { name: 'get_team', description: 'Roster', parameters: { type: 'object', properties: { team: { type: 'string' } }, required: ['team'] } } },
@@ -34,11 +34,11 @@ function stream(events) {
 const complete = output => ({ type: 'response.completed', response: { status: 'completed', output } });
 const reply = (text = 'Hello') => stream([{ type: 'response.output_text.delta', delta: text }, complete([message(text)])]);
 
-test('model registry preserves all five models, defaults to Terra, and scopes reasoning/image support', () => {
-  assert.equal(DEFAULT_MODEL, 'gpt-6.1-terra');
-  assert.deepEqual(CHAT_MODELS.map(m => m.id), ['gpt-6.1-terra', 'gpt-6.1-sol', 'mimo-v2.6-pro', 'glm-5.3-flash', 'claude-haiku-5-5']);
+test('model registry preserves all five models, defaults to Sol, and scopes reasoning/image support', () => {
+  assert.equal(DEFAULT_MODEL, 'gpt-6.2-sol');
+  assert.deepEqual(CHAT_MODELS.map(m => m.id), ['gpt-6.2-sol', 'gpt-6.1-terra', 'mimo-v2.6-pro', 'glm-5.3-flash', 'claude-haiku-5-5']);
   assert.deepEqual(REASONING_EFFORTS.map(e => e.id), ['high', 'xhigh', 'max']);
-  for (const model of ['gpt-6.1-sol', 'gpt-6.1-terra']) {
+  for (const model of ['gpt-6.2-sol', 'gpt-6.1-terra']) {
     assert.equal(supportsImageInput(model), true);
     for (const effort of ['high', 'xhigh', 'max']) assert.equal(reasoningEffortFor(model, effort), effort);
     assert.equal(reasoningEffortFor(model, 'none'), 'high');
@@ -50,7 +50,7 @@ test('model registry preserves all five models, defaults to Terra, and scopes re
 });
 
 test('both OpenAI models send each requested effort through Responses and accept images', async () => {
-  for (const model of ['gpt-6.1-sol', 'gpt-6.1-terra']) for (const effort of ['high', 'xhigh', 'max']) {
+  for (const model of ['gpt-6.2-sol', 'gpt-6.1-terra']) for (const effort of ['high', 'xhigh', 'max']) {
     global.fetch = async (url, init) => {
       assert.equal(url, 'https://api.openai.com/v1/responses');
       assert.equal(init.headers.Authorization, 'Bearer test-openai-key');
@@ -153,7 +153,7 @@ test('OpenAI surfaces API, failed, incomplete, truncated, refusal and empty-answ
 });
 
 test('OpenAI default needs only OPENAI_API_KEY and missing keys never reach the network', async () => {
-  global.fetch = async (_, init) => { assert.equal(JSON.parse(init.body).model, 'gpt-6.1-terra'); return reply(); };
+  global.fetch = async (_, init) => { assert.equal(JSON.parse(init.body).model, 'gpt-6.2-sol'); return reply(); };
   assert.equal(await runChat({ ...options, model: undefined }), 'Hello');
   const key = env.openaiApiKey; env.openaiApiKey = '';
   global.fetch = async () => assert.fail('network called without key');
